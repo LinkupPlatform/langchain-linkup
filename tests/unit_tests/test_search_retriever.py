@@ -9,6 +9,35 @@ from langchain_linkup import LinkupSearchRetriever
 # need to implement tests manually
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("use_async", [False, True])
+async def test_retrieve_text_and_image_results(
+    mocker: MockerFixture, linkup_api_key: str, use_async: bool
+) -> None:
+    image = {"type": "image", "name": "Map", "url": "https://example.com/map.png"}
+    text = {
+        "type": "text",
+        "name": "Guide",
+        "url": "https://example.com/guide",
+        "favicon": "https://example.com/favicon.ico",
+        "content": "Directions",
+    }
+    mocker.patch(
+        "linkup.LinkupClient._async_request" if use_async else "linkup.LinkupClient._request",
+        return_value=Response(status_code=200, json={"results": [image, text]}),
+    )
+    retriever = LinkupSearchRetriever(
+        linkup_api_key=linkup_api_key, depth="standard", include_image=True
+    )
+
+    documents = await retriever.ainvoke("map") if use_async else retriever.invoke("map")
+
+    assert documents == [
+        Document(page_content="Map", metadata=image),
+        Document(page_content="Directions", metadata={"name": text["name"], "url": text["url"]}),
+    ]
+
+
 def test_get_relevant_document(mocker: MockerFixture, linkup_api_key: str) -> None:
     mocker.patch(
         "linkup.LinkupClient._request",
