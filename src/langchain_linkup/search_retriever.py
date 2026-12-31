@@ -1,5 +1,5 @@
 from datetime import date
-from typing import Literal, Optional, cast
+from typing import Literal, Optional
 
 from langchain_core.callbacks import (
     AsyncCallbackManagerForRetrieverRun,
@@ -8,6 +8,19 @@ from langchain_core.callbacks import (
 from langchain_core.documents import Document
 from langchain_core.retrievers import BaseRetriever
 from linkup import LinkupClient, LinkupSearchResults, LinkupSearchTextResult
+
+
+def _to_documents(search_results: LinkupSearchResults) -> list[Document]:
+    documents = []
+    for result in search_results.results:
+        metadata = {"name": result.name, "url": result.url}
+        if isinstance(result, LinkupSearchTextResult):
+            content = result.content
+        else:
+            content = result.name
+            metadata["type"] = result.type
+        documents.append(Document(page_content=content, metadata=metadata))
+    return documents
 
 
 class LinkupSearchRetriever(BaseRetriever):
@@ -147,7 +160,8 @@ class LinkupSearchRetriever(BaseRetriever):
     exclude_domains: Optional[list[str]] = None
     """The list of domains to exclude from the search."""
     include_image: bool = False
-    """If set to True, image results will be included alongside text results."""
+    """Include images alongside text results. Image documents use the image name as
+    page content and include the name, URL, and type "image" in their metadata."""
     max_results: Optional[int] = None
     """The maximum number of results to return."""
     include_inline_citations: Optional[bool] = None
@@ -181,16 +195,7 @@ class LinkupSearchRetriever(BaseRetriever):
             timeout=self.timeout,
         )
 
-        return [
-            Document(
-                page_content=cast(LinkupSearchTextResult, result).content,
-                metadata=dict(
-                    name=result.name,
-                    url=result.url,
-                ),
-            )
-            for result in search_results.results
-        ]
+        return _to_documents(search_results)
 
     async def _aget_relevant_documents(
         self,
@@ -214,13 +219,4 @@ class LinkupSearchRetriever(BaseRetriever):
             timeout=self.timeout,
         )
 
-        return [
-            Document(
-                page_content=cast(LinkupSearchTextResult, result).content,
-                metadata=dict(
-                    name=result.name,
-                    url=result.url,
-                ),
-            )
-            for result in search_results.results
-        ]
+        return _to_documents(search_results)
